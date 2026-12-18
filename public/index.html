@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow Dashboard — Web2Hub Level 2</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-white">TaskFlow Dashboard</h1>
+        <p class="text-sm text-slate-400">Web2Hub Level 2 — Auth & Real-Time CRUD</p>
+      </div>
+      <div id="userBar" class="hidden items-center gap-3">
+        <span id="userEmail" class="text-sm text-emerald-400"></span>
+        <button id="logoutBtn" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-sm font-medium">
+          Logout
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast / Feedback -->
+    <div id="alertBox" class="hidden mb-5 px-4 py-3 rounded-lg text-sm border"></div>
+
+    <!-- Auth Section -->
+    <section id="authSection" class="max-w-md mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6">
+      <div class="flex gap-2 mb-5">
+        <button id="tabLogin" class="flex-1 py-2 rounded-lg bg-indigo-600 text-sm font-semibold">Login</button>
+        <button id="tabRegister" class="flex-1 py-2 rounded-lg bg-slate-800 text-sm font-semibold">Sign Up</button>
+      </div>
+
+      <form id="authForm" class="space-y-4">
+        <div id="nameField" class="hidden">
+          <label class="block text-sm text-slate-300 mb-1">Name</label>
+          <input id="nameInput" type="text" placeholder="Jayanthi"
+            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">Email</label>
+          <input id="emailInput" type="email" required placeholder="jayanthi@test.com"
+            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">Password</label>
+          <input id="passwordInput" type="password" required placeholder="••••••••"
+            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:outline-none focus:border-indigo-500" />
+        </div>
+        <button id="authSubmit" type="submit"
+          class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold">
+          Login
+        </button>
+      </form>
+    </section>
+
+    <!-- Dashboard Section -->
+    <section id="dashboardSection" class="hidden space-y-6">
+      <!-- Create / Edit Task Form -->
+      <form id="taskForm" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-4 gap-3">
+        <input type="hidden" id="editTaskId" />
+        <input id="titleInput" type="text" required placeholder="Task title"
+          class="md:col-span-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:outline-none focus:border-indigo-500" />
+        <select id="priorityInput" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700">
+          <option value="Low">Low</option>
+          <option value="Medium" selected>Medium</option>
+          <option value="High">High</option>
+        </select>
+        <select id="statusInput" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700">
+          <option value="Pending" selected>Pending</option>
+          <option value="In Progress">In Progress</option>
+          <option value="Completed">Completed</option>
+        </select>
+        <input id="descInput" type="text" placeholder="Description (optional)"
+          class="md:col-span-3 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:outline-none focus:border-indigo-500" />
+        <div class="flex gap-2">
+          <button type="submit" id="saveTaskBtn"
+            class="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold">
+            Add Task
+          </button>
+          <button type="button" id="cancelEditBtn" class="hidden px-3 py-2 rounded-lg bg-slate-700 text-sm">
+            Cancel
+          </button>
+        </div>
+      </form>
+
+      <!-- Filter Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex gap-2">
+          <button data-filter="All" class="filter-btn px-3 py-1.5 rounded-lg bg-indigo-600 text-sm">All</button>
+          <button data-filter="Pending" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-800 text-sm">Pending</button>
+          <button data-filter="Completed" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-800 text-sm">Completed</button>
+        </div>
+        <span id="taskCount" class="text-sm text-slate-400">0 tasks</span>
+      </div>
+
+      <!-- Tasks Grid -->
+      <div id="tasksList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+  </div>
+
+  <script>
+    const API_BASE = "http://localhost:5000/api";
+    let mode = "login";
+    let allTasks = [];
+    let currentFilter = "All";
+
+    const authSection = document.getElementById("authSection");
+    const dashboardSection = document.getElementById("dashboardSection");
+    const userBar = document.getElementById("userBar");
+    const userEmailEl = document.getElementById("userEmail");
+    const alertBox = document.getElementById("alertBox");
+
+    function showAlert(msg, isError = false) {
+      alertBox.textContent = msg;
+      alertBox.className = `mb-5 px-4 py-3 rounded-lg text-sm border ${
+        isError
+          ? "bg-rose-950/60 border-rose-700 text-rose-200"
+          : "bg-emerald-950/60 border-emerald-700 text-emerald-200"
+      }`;
+    }
+
+    function getToken() {
+      return localStorage.getItem("tf_token");
+    }
+
+    function setAuthUI(loggedIn) {
+      authSection.classList.toggle("hidden", loggedIn);
+      dashboardSection.classList.toggle("hidden", !loggedIn);
+      userBar.classList.toggle("hidden", !loggedIn);
+      userBar.classList.toggle("flex", loggedIn);
+      if (loggedIn) {
+        userEmailEl.textContent = localStorage.getItem("tf_email") || "";
+        fetchTasks();
+      }
+    }
+
+    // Tabs
+    document.getElementById("tabLogin").onclick = () => {
+      mode = "login";
+      document.getElementById("nameField").classList.add("hidden");
+      document.getElementById("authSubmit").textContent = "Login";
+      document.getElementById("tabLogin").className = "flex-1 py-2 rounded-lg bg-indigo-600 text-sm font-semibold";
+      document.getElementById("tabRegister").className = "flex-1 py-2 rounded-lg bg-slate-800 text-sm font-semibold";
+    };
+
+    document.getElementById("tabRegister").onclick = () => {
+      mode = "register";
+      document.getElementById("nameField").classList.remove("hidden");
+      document.getElementById("authSubmit").textContent = "Sign Up";
+      document.getElementById("tabRegister").className = "flex-1 py-2 rounded-lg bg-indigo-600 text-sm font-semibold";
+      document.getElementById("tabLogin").className = "flex-1 py-2 rounded-lg bg-slate-800 text-sm font-semibold";
+    };
+
+    // Auth Submit
+    document.getElementById("authForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("emailInput").value.trim();
+      const password = document.getElementById("passwordInput").value;
+      const name = document.getElementById("nameInput").value.trim();
+
+      const endpoint = mode === "register" ? "/auth/register" : "/auth/login";
+      const payload = mode === "register" ? { name, email, password } : { email, password };
+
+      try {
+        const res = await fetch(`${API_BASE}${endpoint}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Authentication failed");
+
+        localStorage.setItem("tf_token", data.token);
+        localStorage.setItem("tf_email", email);
+        showAlert(mode === "register" ? "Account created & logged in!" : "Logged in successfully!");
+        setAuthUI(true);
+      } catch (err) {
+        showAlert(err.message, true);
+      }
+    };
+
+    // Logout
+    document.getElementById("logoutBtn").onclick = () => {
+      localStorage.removeItem("tf_token");
+      localStorage.removeItem("tf_email");
+      allTasks = [];
+      setAuthUI(false);
+      showAlert("Logged out.");
+    };
+
+    // Fetch Tasks
+    async function fetchTasks() {
+      try {
+        const res = await fetch(`${API_BASE}/tasks`, {
+          headers: { Authorization: `Bearer ${getToken()}` }
+        });
+        if (res.status === 401) {
+          document.getElementById("logoutBtn").click();
+          return;
+        }
+        const data = await res.json();
+        allTasks = Array.isArray(data) ? data : (data.tasks || []);
+        renderTasks();
+      } catch (err) {
+        showAlert("Failed to load tasks. Check if backend is running.", true);
+      }
+    }
+
+    // Create / Update Task
+    document.getElementById("taskForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("editTaskId").value;
+      const body = {
+        title: document.getElementById("titleInput").value.trim(),
+        description: document.getElementById("descInput").value.trim(),
+        priority: document.getElementById("priorityInput").value,
+        status: document.getElementById("statusInput").value
+      };
+
+      const url = id ? `${API_BASE}/tasks/${id}` : `${API_BASE}/tasks`;
+      const method = id ? "PUT" : "POST";
+
+      try {
+        const res = await fetch(url, {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${getToken()}`
+          },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Could not save task");
+
+        resetForm();
+        showAlert(id ? "Task updated!" : "Task added!");
+        fetchTasks();
+      } catch (err) {
+        showAlert(err.message, true);
+      }
+    };
+
+    function startEdit(task) {
+      document.getElementById("editTaskId").value = task._id;
+      document.getElementById("titleInput").value = task.title;
+      document.getElementById("descInput").value = task.description || "";
+      document.getElementById("priorityInput").value = task.priority || "Medium";
+      document.getElementById("statusInput").value = task.status || "Pending";
+      document.getElementById("saveTaskBtn").textContent = "Update Task";
+      document.getElementById("cancelEditBtn").classList.remove("hidden");
+    }
+
+    function resetForm() {
+      document.getElementById("taskForm").reset();
+      document.getElementById("editTaskId").value = "";
+      document.getElementById("saveTaskBtn").textContent = "Add Task";
+      document.getElementById("cancelEditBtn").classList.add("hidden");
+    }
+
+    document.getElementById("cancelEditBtn").onclick = resetForm;
+
+    async function deleteTask(id) {
+      try {
+        const res = await fetch(`${API_BASE}/tasks/${id}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${getToken()}` }
+        });
+        if (!res.ok) throw new Error("Delete failed");
+        showAlert("Task deleted.");
+        fetchTasks();
+      } catch (err) {
+        showAlert(err.message, true);
+      }
+    }
+
+    // Filters
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.onclick = () => {
+        currentFilter = btn.dataset.filter;
+        document.querySelectorAll(".filter-btn").forEach((b) => {
+          b.className = `filter-btn px-3 py-1.5 rounded-lg text-sm ${
+            b.dataset.filter === currentFilter ? "bg-indigo-600" : "bg-slate-800"
+          }`;
+        });
+        renderTasks();
+      };
+    });
+
+    function renderTasks() {
+      const list = document.getElementById("tasksList");
+      const filtered = currentFilter === "All"
+        ? allTasks
+        : allTasks.filter((t) => t.status === currentFilter);
+
+      document.getElementById("taskCount").textContent = `${filtered.length} task(s)`;
+      if (!filtered.length) {
+        list.innerHTML = `<p class="text-slate-400 col-span-full">No tasks found.</p>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map((t) => `
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="font-semibold text-white">${escapeHtml(t.title)}</h3>
+              <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-indigo-300">${escapeHtml(t.status || "Pending")}</span>
+            </div>
+            <p class="text-sm text-slate-400 mt-1">${escapeHtml(t.description || "")}</p>
+            <p class="text-xs text-slate-500 mt-2">Priority: ${escapeHtml(t.priority || "Medium")}</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick='startEdit(${JSON.stringify(t).replace(/'/g, "&#39;")})'
+              class="px-3 py-1 rounded bg-amber-600/90 hover:bg-amber-500 text-xs font-medium">Edit</button>
+            <button onclick="deleteTask('${t._id}')"
+              class="px-3 py-1 rounded bg-rose-600/90 hover:bg-rose-500 text-xs font-medium">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Boot
+    setAuthUI(Boolean(getToken()));
+  </script>
+</body>
+</html>
